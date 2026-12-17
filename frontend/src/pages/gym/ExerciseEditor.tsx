@@ -51,7 +51,9 @@ function NumField({ label, value, min, decimal, nullable, onCommit }: {
   );
 }
 
-export function ExerciseEditor({ ex, onSave, onNavigate }: { ex: GymExercise; onSave: Save; onNavigate: Navigate }) {
+export function ExerciseEditor({ ex, periodized, onSave, onNavigate }: {
+  ex: GymExercise; periodized: boolean; onSave: Save; onNavigate: Navigate;
+}) {
   const [segs, setSegs] = useState<string[]>(ex.extra_segments.map((s) => String(s.reps)));
   const saved = useRef(segs);
   const update = (data: Parameters<typeof api.gymUpdateExercise>[1]) => onSave(() => api.gymUpdateExercise(ex.id, data));
@@ -86,6 +88,12 @@ export function ExerciseEditor({ ex, onSave, onNavigate }: { ex: GymExercise; on
         <NumField label="Start weight (kg)" value={ex.starting_weight} decimal nullable
           onCommit={(v) => update({ starting_weight: v })} />
       </div>
+      {periodized && (
+        <label className="gym-check">
+          <input type="checkbox" checked={ex.fixed_reps} onChange={(e) => update({ fixed_reps: e.target.checked })} />
+          Fixed reps (ignore the weekly phase)
+        </label>
+      )}
       <div className="gym-field">
         Drop/up sets (target reps)
         {segs.map((r, i) => (

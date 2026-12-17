@@ -29,6 +29,14 @@ export function GymPlanEditorView({ planId, onNavigate }: { planId: string; onNa
       <div className="gym-cap">Editing plan</div>
       <TextField className="gym-title-input" value={plan.name} onCommit={(v) => save(() => api.gymUpdatePlan(plan.id, { name: v }))} />
       {saveError && <div className="gym-error">{saveError}</div>}
+      <label className="gym-check">
+        <input
+          type="checkbox"
+          checked={plan.periodized}
+          onChange={(e) => save(() => api.gymUpdatePlan(plan.id, { periodized: e.target.checked }))}
+        />
+        Periodization: weekly Easy 18–20 → Middle 10–12 → Hard 6–8 reps (starts with Easy this week)
+      </label>
 
       {plan.days.map((day) => (
         <div key={day.id} className="gym-card">
@@ -55,7 +63,7 @@ export function GymPlanEditorView({ planId, onNavigate }: { planId: string; onNa
             Superset (one set of each exercise per round)
           </label>
           {day.exercises.map((ex) => (
-            <ExerciseEditor key={ex.id} ex={ex} onSave={save} onNavigate={onNavigate} />
+            <ExerciseEditor key={ex.id} ex={ex} periodized={plan.periodized} onSave={save} onNavigate={onNavigate} />
           ))}
           <button
             className="gym-btn gym-btn--secondary"

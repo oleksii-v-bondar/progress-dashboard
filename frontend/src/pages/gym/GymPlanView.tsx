@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { GymExercise } from '@shared/types';
+import type { GymExercise, GymPhase } from '@shared/types';
 import { api } from '../../api/client';
 import { errorMessage, useAsync } from '../../hooks/useAsync';
 import { gymViews, Navigate } from './nav';
+import { nextPhase, PHASE_ORDER, PHASES, repsLabel } from './phases';
 
-export function describeExercise(ex: GymExercise): string {
-  const parts = [`${ex.target_sets} × ${ex.target_reps}`];
+export function describeExercise(ex: GymExercise, phase: GymPhase | null = null): string {
+  const parts = [`${ex.target_sets} × ${repsLabel(ex, phase)}`];
   if (ex.extra_segments.length) parts[0] += ` + ${ex.extra_segments.length} drop/up`;
   if (ex.rest_seconds != null) parts.push(`rest ${ex.rest_seconds}s`);
   if (ex.starting_weight != null) parts.push(`start ${ex.starting_weight} kg`);
@@ -79,6 +80,34 @@ export function GymPlanView({ planId, onNavigate }: { planId: string; onNavigate
         <button className="gym-btn gym-btn--danger" disabled={busy} onClick={deletePlan}>Delete</button>
       </div>
       {actionError && <div className="gym-error">{actionError}</div>}
+      {plan.current_phase && (() => {
+        const cur = PHASES[plan.current_phase];
+        const next = PHASES[nextPhase(plan.current_phase)];
+        return (
+          <div className="gym-card">
+            <div className="gym-row gym-row--between gym-wrap">
+              <div>
+                <div className="gym-subtitle">This week: {cur.label}</div>
+                <div className="gym-muted">{cur.min}–{cur.max} reps · {cur.goal}</div>
+                <div className="gym-muted">Next week: {next.label} · {next.min}–{next.max} reps</div>
+              </div>
+              <label className="gym-field" style={{ width: 'auto' }}>
+                Change
+                <select
+                  value={plan.current_phase}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const p = e.target.value as GymPhase;
+                    act(async () => { await api.gymUpdatePlan(plan.id, { current_phase: p }); await reload(); });
+                  }}
+                >
+                  {PHASE_ORDER.map((p) => <option key={p} value={p}>{PHASES[p].label}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+        );
+      })()}
       {plan.days.length === 0 && (
         <div className="gym-card"><div className="gym-muted">This plan has no days yet. Use Edit to add some.</div></div>
       )}
@@ -98,7 +127,7 @@ export function GymPlanView({ planId, onNavigate }: { planId: string; onNavigate
             <div key={ex.id} className="gym-row gym-row--between">
               <div>
                 <div>{ex.exercise_name}</div>
-                <div className="gym-muted">{describeExercise(ex)}</div>
+                <div className="gym-muted">{describeExercise(ex, plan.current_phase)}</div>
               </div>
               <button className="gym-icon-btn" title="Progress" onClick={() => onNavigate(gymViews.progress(ex.id))}>📈</button>
             </div>
