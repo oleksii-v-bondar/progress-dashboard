@@ -7,6 +7,35 @@ export interface SuggestInput {
 }
 export interface Suggestion { weight: number | null; reason: string; }
 
+export type Phase = 'easy' | 'middle' | 'hard';
+export const PHASE_ORDER: Phase[] = ['easy', 'middle', 'hard'];
+export const PHASES: Record<Phase, { label: string; min: number; max: number }> = {
+  easy: { label: 'Easy', min: 18, max: 20 },
+  middle: { label: 'Middle', min: 10, max: 12 },
+  hard: { label: 'Hard', min: 6, max: 8 },
+};
+export const isPhase = (v: unknown): v is Phase => PHASE_ORDER.includes(v as Phase);
+
+// Calendar dates are YYYY-MM-DD strings; arithmetic is done on whole UTC days so DST never matters.
+const DAY_MS = 86_400_000;
+const toDays = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+const fromDays = (days: number) => new Date(days * DAY_MS).toISOString().slice(0, 10);
+
+export function mondayOf(date: string): string {
+  const days = toDays(date);
+  const sinceMonday = (new Date(days * DAY_MS).getUTCDay() + 6) % 7;
+  return fromDays(days - sinceMonday);
+}
+
+export function phaseOn(cycleStart: string, today: string): Phase {
+  const weeks = Math.round((toDays(mondayOf(today)) - toDays(mondayOf(cycleStart))) / 7);
+  return PHASE_ORDER[((weeks % 3) + 3) % 3];
+}
+
+export function cycleStartFor(phase: Phase, today: string): string {
+  return fromDays(toDays(mondayOf(today)) - PHASE_ORDER.indexOf(phase) * 7);
+}
+
 // The suggested weight is always last session's top weight; whether to go up or down is only
 // a hint, because the right step size differs per exercise.
 export function suggestNextWeight(input: SuggestInput): Suggestion {

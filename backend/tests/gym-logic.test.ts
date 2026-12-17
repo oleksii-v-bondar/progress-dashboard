@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { suggestNextWeight, computeTrend, epley } from '../src/gym/logic';
+import { suggestNextWeight, computeTrend, epley, mondayOf, phaseOn, cycleStartFor, PHASE_ORDER } from '../src/gym/logic';
 
 describe('suggestNextWeight', () => {
   const base = { targetReps: 8, startingWeight: null as number | null };
@@ -78,5 +78,34 @@ describe('computeTrend', () => {
     const r = computeTrend([1, 2, 3, 4, 5, 6, 7].map((i) => s(`d${i}`, 40 + i)));
     expect(r.series).toHaveLength(5);
     expect(r.series[0].date).toBe('d3');
+  });
+});
+
+describe('phase calendar', () => {
+  it('finds the Monday of a week, across a year boundary', () => {
+    expect(mondayOf('2026-12-14')).toBe('2026-12-14'); // Monday
+    expect(mondayOf('2026-12-20')).toBe('2026-12-14'); // Sunday
+    expect(mondayOf('2027-01-01')).toBe('2026-12-28'); // Friday
+  });
+
+  it('rotates easy → middle → hard by calendar week', () => {
+    const start = '2026-12-14';
+    expect(phaseOn(start, '2026-12-14')).toBe('easy');
+    expect(phaseOn(start, '2026-12-20')).toBe('easy');
+    expect(phaseOn(start, '2026-12-21')).toBe('middle');
+    expect(phaseOn(start, '2026-12-28')).toBe('hard');
+    expect(phaseOn(start, '2027-01-04')).toBe('easy');
+  });
+
+  it('handles dates before the cycle start', () => {
+    expect(phaseOn('2026-12-14', '2026-12-07')).toBe('hard');
+    expect(phaseOn('2026-12-14', '2026-11-30')).toBe('middle');
+  });
+
+  it('cycleStartFor makes the given phase current this week', () => {
+    expect(cycleStartFor('middle', '2026-12-17')).toBe('2026-12-07');
+    for (const today of ['2026-12-14', '2026-12-17', '2026-12-20']) {
+      for (const p of PHASE_ORDER) expect(phaseOn(cycleStartFor(p, today), today)).toBe(p);
+    }
   });
 });
