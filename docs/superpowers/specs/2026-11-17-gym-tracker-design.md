@@ -113,9 +113,10 @@ Async handlers are wrapped so DB errors become `500` instead of hanging (Express
 
 - **suggest(exercise, lastFinishedSessionSets):** input sets = this exercise's sets from the
   most recently finished session that logged it (ordered by `finished_at DESC, id DESC`). No history → `starting_weight` with reason, or
-  `null` asking for a weight. Otherwise `last = max(weight_used)`; if any set `failed` or
-  `reps_done < target_reps` → `last − 2.5`; else if all sets `easy` → `last + 2.5`; else hold
-  `last`. No zero floor (assisted negatives allowed).
+  `null` asking for a weight. Otherwise the suggested weight is always `last = max(weight_used)`
+  and only the reason changes: if any set `failed` or `reps_done < target_reps` → hint to
+  consider decreasing; else if all sets `easy` → hint to consider increasing; else hold. The
+  weight is never auto-adjusted because the right step differs per exercise.
 - **trend(sets of finished sessions):** per non-empty session `topWeight = max(weight)`,
   `bestE1rm = max(weight·(1+reps/30))`; keep the last 5 sessions by date. `<2` →
   `insufficient`, slope 0. Else least-squares slope of e1RM vs index `0..n−1`:

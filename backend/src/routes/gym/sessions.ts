@@ -105,7 +105,6 @@ router.get('/exercises/:exId/suggestion', ah(async (req, res) => {
   res.json(suggestNextWeight({
     lastSets: sets.map((s: any) => ({ ...s, weight_used: Number(s.weight_used) })),
     targetReps: ex.target_reps,
-    increment: 2.5,
     startingWeight: toNum(ex.starting_weight),
   }));
 }));
