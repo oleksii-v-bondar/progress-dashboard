@@ -79,6 +79,7 @@ export interface AllTimeStats {
 
 // ── Gym ─────────────────────────────────────────────────────────────────────
 export type GymEffort = 'easy' | 'ok' | 'hard' | 'failed';
+export type GymPhase = 'easy' | 'middle' | 'hard';
 
 export interface GymPlan {
   id: string;
@@ -98,6 +99,7 @@ export interface GymExercise {
   rest_seconds: number | null;
   starting_weight: number | null;
   extra_segments: GymSegmentTarget[];
+  fixed_reps: boolean;
 }
 
 export type GymExerciseInput = Partial<Omit<GymExercise, 'id'>>;
@@ -110,7 +112,7 @@ export interface GymDay {
   exercises: GymExercise[];
 }
 
-export interface GymPlanTree extends GymPlan { days: GymDay[]; }
+export interface GymPlanTree extends GymPlan { periodized: boolean; current_phase: GymPhase | null; days: GymDay[]; }
 
 export interface GymDayDetail {
   id: string;
@@ -122,6 +124,7 @@ export interface GymDayDetail {
 
 export interface GymPlanImport {
   name: string;
+  periodized?: boolean;
   days: Array<{
     name: string;
     is_superset: boolean;
@@ -134,6 +137,7 @@ export interface GymSessionRow {
   plan_day_id: string;
   started_at: string;
   finished_at: string | null;
+  phase: GymPhase | null;
   day_name: string;
   set_count: number;
 }
@@ -155,6 +159,7 @@ export interface GymSessionDetail {
   plan_day_id: string;
   started_at: string;
   finished_at: string | null;
+  phase: GymPhase | null;
   day_name: string;
   sets: GymSetLog[];
 }

@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import { Knex } from 'knex';
 import db from '../../db/knex';
+import { cycleStartFor, isPhase, PHASE_ORDER } from '../../gym/logic';
 import { isInt, isNonEmptyStr, PlanImport, validateExerciseFields, validatePlanImport } from '../../gym/validate';
-import { ah, notFound, requireUuidParams, toNum } from './util';
+import { ah, currentPhase, localDate, notFound, requireUuidParams, toNum } from './util';
 
 const router = Router();
 requireUuidParams(router, 'id', 'dayId', 'exId');
 
 type Q = Knex | Knex.Transaction;
-const EX_COLS = ['id', 'exercise_name', 'order_index', 'target_sets', 'target_reps', 'rest_seconds', 'starting_weight', 'extra_segments'];
+const EX_COLS = ['id', 'exercise_name', 'order_index', 'target_sets', 'target_reps', 'rest_seconds', 'starting_weight', 'extra_segments', 'fixed_reps'];
 
 const livePlan = (id: string, q: Q = db) => q('gym_plans').where({ id }).whereNull('deleted_at').first();
 
@@ -48,6 +49,8 @@ async function loadPlanTree(id: string, q: Q = db) {
     id: plan.id as string,
     name: plan.name as string,
     is_active: plan.is_active as boolean,
+    periodized: plan.periodized as boolean,
+    current_phase: currentPhase(plan),
     days: days.map((d: any) => ({
       ...d,
       exercises: exercises.filter((e: any) => e.plan_day_id === d.id).map(({ plan_day_id, ...e }: any) => e),
@@ -60,6 +63,7 @@ type PlanTree = NonNullable<Awaited<ReturnType<typeof loadPlanTree>>>;
 function treeToImport(tree: PlanTree): PlanImport {
   return {
     name: tree.name,
+    periodized: tree.periodized,
     days: tree.days.map((d: any) => ({
       name: d.name,
       is_superset: d.is_superset,
@@ -70,13 +74,16 @@ function treeToImport(tree: PlanTree): PlanImport {
         rest_seconds: e.rest_seconds,
         starting_weight: e.starting_weight,
         extra_segments: e.extra_segments,
+        fixed_reps: e.fixed_reps,
       })),
     })),
   };
 }
 
 async function insertPlanTree(plan: PlanImport, trx: Knex.Transaction): Promise<string> {
-  const [{ id }] = await trx('gym_plans').insert({ name: plan.name }).returning('id');
+  const [{ id }] = await trx('gym_plans')
+    .insert({ name: plan.name, periodized: !!plan.periodized, cycle_start: plan.periodized ? cycleStartFor('easy', localDate()) : null })
+    .returning('id');
   for (const [i, d] of plan.days.entries()) {
     const [{ id: dayId }] = await trx('gym_plan_days')
       .insert({ plan_id: id, name: d.name, order_index: i, is_superset: !!d.is_superset })
@@ -92,6 +99,7 @@ async function insertPlanTree(plan: PlanImport, trx: Knex.Transaction): Promise<
           rest_seconds: e.rest_seconds ?? null,
           starting_weight: e.starting_weight ?? null,
           extra_segments: JSON.stringify(e.extra_segments ?? []),
+          fixed_reps: !!e.fixed_reps,
         })),
       );
     }
@@ -130,15 +138,27 @@ router.get('/plans/:id', ah(async (req, res) => {
 
 router.put('/plans/:id', ah(async (req, res) => {
   const { id } = req.params;
-  const { name, is_active } = req.body ?? {};
+  const { name, is_active, periodized, current_phase } = req.body ?? {};
   if (name !== undefined && !isNonEmptyStr(name)) return res.status(400).json({ error: 'name must be a non-empty string' });
   if (is_active !== undefined && typeof is_active !== 'boolean') return res.status(400).json({ error: 'is_active must be a boolean' });
-  if (!(await livePlan(id))) return notFound(res);
+  if (periodized !== undefined && typeof periodized !== 'boolean') return res.status(400).json({ error: 'periodized must be a boolean' });
+  if (current_phase !== undefined && !isPhase(current_phase)) {
+    return res.status(400).json({ error: `current_phase must be one of ${PHASE_ORDER.join(', ')}` });
+  }
+  const plan = await livePlan(id);
+  if (!plan) return notFound(res);
+  if (current_phase !== undefined && !(periodized ?? plan.periodized)) return res.status(400).json({ error: 'plan is not periodized' });
+  const today = localDate();
+  const patch: Record<string, unknown> = {};
+  if (name !== undefined) patch.name = name.trim();
+  if (is_active !== undefined) patch.is_active = is_active;
+  if (periodized !== undefined && periodized !== plan.periodized) {
+    patch.periodized = periodized;
+    patch.cycle_start = periodized ? cycleStartFor('easy', today) : null;
+  }
+  if (current_phase !== undefined) patch.cycle_start = cycleStartFor(current_phase, today);
   await db.transaction(async (trx) => {
     if (is_active === true) await trx('gym_plans').whereNot({ id }).update({ is_active: false });
-    const patch: Record<string, unknown> = {};
-    if (name !== undefined) patch.name = name.trim();
-    if (is_active !== undefined) patch.is_active = is_active;
     if (Object.keys(patch).length) await trx('gym_plans').where({ id }).update(patch);
   });
   res.json({ id });

@@ -1,4 +1,5 @@
 import { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { Phase, phaseOn } from '../../gym/logic';
 import { UUID_RE } from '../../gym/validate';
 
 export const ah =
@@ -16,3 +17,16 @@ export function requireUuidParams(router: Router, ...names: string[]) {
 }
 
 export const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** YYYY-MM-DD in the server's local timezone. */
+export function localDate(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// node-postgres returns DATE columns as a Date at local midnight.
+export const dateStr = (v: Date | string): string => (typeof v === 'string' ? v.slice(0, 10) : localDate(v));
+
+export function currentPhase(plan: { periodized: boolean; cycle_start: Date | string | null }): Phase | null {
+  return plan.periodized && plan.cycle_start ? phaseOn(dateStr(plan.cycle_start), localDate()) : null;
+}

@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import db from '../../db/knex';
-import { computeTrend, suggestNextWeight } from '../../gym/logic';
+import { computeTrend, isPhase, PastSet, Phase, PHASE_ORDER, suggestNextWeight, suggestPhaseWeight } from '../../gym/logic';
 import { UUID_RE, validateSetBody } from '../../gym/validate';
 import { findLiveDay, findLiveExercise } from './plans';
-import { ah, notFound, requireUuidParams, toNum } from './util';
+import { ah, currentPhase, notFound, requireUuidParams, toNum } from './util';
 
 const router = Router();
 requireUuidParams(router, 'id', 'setId', 'exId');
@@ -12,18 +12,22 @@ const sessionRows = () =>
   db('gym_sessions as s')
     .join('gym_plan_days as d', 'd.id', 's.plan_day_id')
     .select(
-      's.id', 's.plan_day_id', 's.started_at', 's.finished_at', 'd.name as day_name',
+      's.id', 's.plan_day_id', 's.started_at', 's.finished_at', 's.phase', 'd.name as day_name',
       db.raw('(select count(*)::int from gym_set_logs l where l.session_id = s.id) as set_count'),
     );
 
 router.post('/sessions', ah(async (req, res) => {
   const dayId = req.body?.plan_day_id;
   if (typeof dayId !== 'string' || !UUID_RE.test(dayId)) return res.status(400).json({ error: 'plan_day_id must be a uuid' });
-  if (!(await findLiveDay(dayId))) return notFound(res);
+  const day = await findLiveDay(dayId);
+  if (!day) return notFound(res);
   const existing = await db('gym_sessions').where({ plan_day_id: dayId }).whereNull('finished_at')
-    .orderBy('started_at', 'desc').first('id', 'started_at');
+    .orderBy('started_at', 'desc').first('id', 'started_at', 'phase');
   if (existing) return res.json(existing);
-  const [created] = await db('gym_sessions').insert({ plan_day_id: dayId }).returning(['id', 'started_at']);
+  const plan = await db('gym_plans').where({ id: day.plan_id }).first('periodized', 'cycle_start');
+  const [created] = await db('gym_sessions')
+    .insert({ plan_day_id: dayId, phase: plan ? currentPhase(plan) : null })
+    .returning(['id', 'started_at', 'phase']);
   res.status(201).json(created);
 }));
 
@@ -90,23 +94,30 @@ router.post('/sessions/:id/finish', ah(async (req, res) => {
   return row ? res.json(row) : notFound(res);
 }));
 
+async function lastSessionSets(exId: string, phase?: Phase): Promise<PastSet[]> {
+  const q = db('gym_set_logs as l')
+    .join('gym_sessions as s', 's.id', 'l.session_id')
+    .where('l.day_exercise_id', exId)
+    .whereNotNull('s.finished_at');
+  if (phase) q.where('s.phase', phase);
+  const last = await q.orderBy([{ column: 's.finished_at', order: 'desc' }, { column: 's.id', order: 'desc' }]).first('s.id');
+  if (!last) return [];
+  const sets = await db('gym_set_logs').where({ session_id: last.id, day_exercise_id: exId }).select('weight_used', 'reps_done', 'effort');
+  return sets.map((s: any) => ({ ...s, weight_used: Number(s.weight_used) }));
+}
+
 router.get('/exercises/:exId/suggestion', ah(async (req, res) => {
+  const { phase } = req.query;
+  if (phase !== undefined && !isPhase(phase)) return res.status(400).json({ error: `phase must be one of ${PHASE_ORDER.join(', ')}` });
   const ex = await findLiveExercise(req.params.exId);
   if (!ex) return notFound(res);
-  const last = await db('gym_set_logs as l')
-    .join('gym_sessions as s', 's.id', 'l.session_id')
-    .where('l.day_exercise_id', ex.id)
-    .whereNotNull('s.finished_at')
-    .orderBy([{ column: 's.finished_at', order: 'desc' }, { column: 's.id', order: 'desc' }])
-    .first('s.id');
-  const sets = last
-    ? await db('gym_set_logs').where({ session_id: last.id, day_exercise_id: ex.id }).select('weight_used', 'reps_done', 'effort')
-    : [];
-  res.json(suggestNextWeight({
-    lastSets: sets.map((s: any) => ({ ...s, weight_used: Number(s.weight_used) })),
-    targetReps: ex.target_reps,
-    startingWeight: toNum(ex.starting_weight),
-  }));
+  const startingWeight = toNum(ex.starting_weight);
+  if (phase && !ex.fixed_reps) {
+    const samePhaseSets = await lastSessionSets(ex.id, phase);
+    const latestSets = samePhaseSets.length ? null : await lastSessionSets(ex.id);
+    return res.json(suggestPhaseWeight({ phase, samePhaseSets, latestSets, startingWeight }));
+  }
+  res.json(suggestNextWeight({ lastSets: await lastSessionSets(ex.id), targetReps: ex.target_reps, startingWeight }));
 }));
 
 router.get('/exercises/:exId/trend', ah(async (req, res) => {
