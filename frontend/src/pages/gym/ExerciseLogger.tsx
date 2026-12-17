@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { GymEffort, GymExercise, GymSetInput } from '@shared/types';
+import type { GymEffort, GymExercise, GymPhase, GymSetInput } from '@shared/types';
+import { phaseRange, repsLabel } from './phases';
 import { completedSets } from './schedule';
 
 const EFFORTS: GymEffort[] = ['easy', 'ok', 'hard', 'failed'];
@@ -7,16 +8,18 @@ interface Seg { weight: string; reps: string; }
 const isNumStr = (s: string) => s.trim() !== '' && Number.isFinite(Number(s));
 const isRepsStr = (s: string) => /^\d+$/.test(s.trim());
 
-export function ExerciseLogger({ exercise, setNumber, initialWeight, reason, busy, onLog }: {
+export function ExerciseLogger({ exercise, setNumber, phase, initialWeight, reason, busy, onLog }: {
   exercise: GymExercise;
   setNumber: number;
+  phase: GymPhase | null;
   initialWeight: number | null;
   reason: string;
   busy: boolean;
   onLog: (set: GymSetInput) => void;
 }) {
+  const range = phaseRange(exercise, phase);
   const [weight, setWeight] = useState(initialWeight != null ? String(initialWeight) : '');
-  const [reps, setReps] = useState(String(exercise.target_reps));
+  const [reps, setReps] = useState(String(range ? range.max : exercise.target_reps));
   const [segments, setSegments] = useState<Seg[]>(() =>
     exercise.extra_segments.map((t) => ({ weight: '', reps: String(t.reps) })));
   const [pendingFail, setPendingFail] = useState(false);
@@ -53,7 +56,7 @@ export function ExerciseLogger({ exercise, setNumber, initialWeight, reason, bus
     <div className="gym-card">
       <div className="gym-subtitle">{exercise.exercise_name}</div>
       <div className="gym-muted">
-        Set {setNumber}/{exercise.target_sets} · target {exercise.target_reps} reps
+        Set {setNumber}/{exercise.target_sets} · target {repsLabel(exercise, phase)} reps
         {exercise.rest_seconds != null ? ` · rest ${exercise.rest_seconds}s` : ''}
       </div>
       <div className="set-dots" aria-label={`${done} of ${exercise.target_sets} sets completed`}>
@@ -61,6 +64,7 @@ export function ExerciseLogger({ exercise, setNumber, initialWeight, reason, bus
           <span key={i} className={i < done ? 'dot done' : i === setNumber - 1 ? 'dot current' : 'dot'} />
         ))}
       </div>
+      {range && <div className="gym-muted">{range.goal}</div>}
       <div>💡 {reason}</div>
 
       <div className="gym-grid-2">

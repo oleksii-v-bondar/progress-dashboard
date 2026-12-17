@@ -1,6 +1,7 @@
 import { api } from '../../api/client';
 import { useAsync } from '../../hooks/useAsync';
 import { gymViews, Navigate } from './nav';
+import { PHASES } from './phases';
 import { formatSegment, formatSetLine, groupByExercise } from './setFormat';
 
 export function GymSessionDetailView({ sessionId, onNavigate }: { sessionId: string; onNavigate: Navigate }) {
@@ -12,7 +13,10 @@ export function GymSessionDetailView({ sessionId, onNavigate }: { sessionId: str
   return (
     <div className="gym-page">
       <div className="gym-row gym-row--between">
-        <h2 className="gym-title">{session.day_name}</h2>
+        <div className="gym-row">
+          <h2 className="gym-title">{session.day_name}</h2>
+          {session.phase && <span className="gym-badge">{PHASES[session.phase].label}</span>}
+        </div>
         <button className="gym-btn gym-btn--secondary" onClick={() => onNavigate(gymViews.historyEdit(session.id))}>Edit</button>
       </div>
       {session.finished_at && <div className="gym-muted">{new Date(session.finished_at).toLocaleString()}</div>}

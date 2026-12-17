@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { errorMessage, useAsync } from '../../hooks/useAsync';
 import { gymViews, Navigate } from './nav';
+import { PHASES } from './phases';
 
 export function GymHistoryView({ onNavigate }: { onNavigate: Navigate }) {
   const { data: sessions, loading, error, reload } = useAsync(() => api.gymSessions(), []);
@@ -29,7 +30,10 @@ export function GymHistoryView({ onNavigate }: { onNavigate: Navigate }) {
       {sessions?.map((s) => (
         <div key={s.id} className="gym-list-row">
           <button style={{ flex: 1, textAlign: 'left' }} onClick={() => onNavigate(gymViews.historyDetail(s.id))}>
-            <div style={{ fontWeight: 500 }}>{s.day_name}</div>
+            <div style={{ fontWeight: 500 }}>
+              {s.day_name}
+              {s.phase && <span className="gym-badge" style={{ marginLeft: 8 }}>{PHASES[s.phase].label}</span>}
+            </div>
             <div className="gym-muted">{new Date(s.finished_at!).toLocaleString()} · {s.set_count} sets</div>
           </button>
           <button className="gym-btn gym-btn--danger" onClick={() => remove(s.id)}>Delete</button>

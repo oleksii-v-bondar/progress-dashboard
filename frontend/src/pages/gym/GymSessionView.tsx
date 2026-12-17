@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GymDayDetail, GymSetInput, GymSetLog } from '@shared/types';
+import type { GymDayDetail, GymPhase, GymSetInput, GymSetLog } from '@shared/types';
 import { api } from '../../api/client';
 import { errorMessage, useAsync } from '../../hooks/useAsync';
 import { ExerciseLogger } from './ExerciseLogger';
 import { gymViews, Navigate } from './nav';
+import { PHASES } from './phases';
 import { buildSchedule, carryWeight } from './schedule';
 
-interface Loaded { day: GymDayDetail; sessionId: string; sets: GymSetLog[]; }
+interface Loaded { day: GymDayDetail; sessionId: string; phase: GymPhase | null; sets: GymSetLog[]; }
 
 export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigate: Navigate }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -24,9 +25,9 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
     (async () => {
       try {
         const day = await api.gymDay(dayId);
-        const { id } = await api.gymStartSession(dayId);
+        const { id, phase } = await api.gymStartSession(dayId);
         const session = await api.gymSession(id);
-        setLoaded({ day, sessionId: id, sets: session.sets });
+        setLoaded({ day, sessionId: id, phase, sets: session.sets });
         setStep(session.sets.length);
       } catch (e) {
         setError(errorMessage(e));
@@ -46,9 +47,10 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
   const current = step < schedule.length ? schedule[step] : null;
   const exId = current?.exercise.id ?? null;
   // Tag the suggestion with its exercise id so a stale one never seeds the next exercise's logger.
+  const phase = loaded?.phase ?? null;
   const suggestion = useAsync(
-    async () => (exId ? { exId, ...(await api.gymSuggestion(exId)) } : null),
-    [exId],
+    async () => (exId ? { exId, ...(await api.gymSuggestion(exId, phase)) } : null),
+    [exId, phase],
   );
 
   if (!loaded) {
@@ -98,6 +100,7 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
       <div className="gym-row gym-wrap">
         <h2 className="gym-title">{loaded.day.name}</h2>
         {loaded.day.is_superset && <span className="gym-badge">Superset</span>}
+        {loaded.phase && <span className="gym-badge gym-badge--accent">{PHASES[loaded.phase].label} week</span>}
       </div>
       {schedule.length > 0 && (
         <div className="gym-muted">
@@ -112,6 +115,7 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
             key={step}
             exercise={current.exercise}
             setNumber={current.setNumber}
+            phase={loaded.phase}
             initialWeight={carryWeight(sets, current.exercise.id) ?? sug.weight}
             reason={sug.reason}
             busy={busy}
