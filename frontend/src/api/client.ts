@@ -1,4 +1,4 @@
-import type { Area, Skill, Task, TaskWithDetails, ProgressStats, AreaProgress, Note, Todo, AllTimeStats, GymPlan, GymPlanTree, GymPlanImport, GymDayDetail, GymExerciseInput, GymSessionRow, GymSessionDetail, GymNewSet, GymSetInput, GymSuggestion, GymTrend } from '@shared/types';
+import type { Area, Skill, Task, TaskWithDetails, ProgressStats, AreaProgress, Note, Todo, AllTimeStats, GymPlan, GymPlanTree, GymPlanImport, GymDayDetail, GymExerciseInput, GymSessionRow, GymSessionDetail, GymNewSet, GymSetInput, GymSuggestion, GymTrend, GymPhase } from '@shared/types';
 
 const API_BASE = '/api';
 
@@ -121,7 +121,7 @@ export const api = {
   gymImportPlan: (plan: unknown) =>
     request<{ id: string }>('/gym/plans/import', { method: 'POST', body: JSON.stringify(plan) }),
   gymPlan: (id: string) => request<GymPlanTree>(`/gym/plans/${id}`),
-  gymUpdatePlan: (id: string, data: { name?: string; is_active?: boolean }) =>
+  gymUpdatePlan: (id: string, data: { name?: string; is_active?: boolean; periodized?: boolean; current_phase?: GymPhase }) =>
     request<{ id: string }>(`/gym/plans/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   gymDeletePlan: (id: string) => request<void>(`/gym/plans/${id}`, { method: 'DELETE' }),
   gymDuplicatePlan: (id: string) => request<{ id: string }>(`/gym/plans/${id}/duplicate`, { method: 'POST' }),
@@ -138,7 +138,7 @@ export const api = {
     request<{ id: string }>(`/gym/exercises/${exId}`, { method: 'PUT', body: JSON.stringify(data) }),
   gymDeleteExercise: (exId: string) => request<void>(`/gym/exercises/${exId}`, { method: 'DELETE' }),
   gymStartSession: (dayId: string) =>
-    request<{ id: string; started_at: string }>('/gym/sessions', { method: 'POST', body: JSON.stringify({ plan_day_id: dayId }) }),
+    request<{ id: string; started_at: string; phase: GymPhase | null }>('/gym/sessions', { method: 'POST', body: JSON.stringify({ plan_day_id: dayId }) }),
   gymSessions: () => request<GymSessionRow[]>('/gym/sessions'),
   gymActiveSessions: () => request<GymSessionRow[]>('/gym/sessions/active'),
   gymSession: (id: string) => request<GymSessionDetail>(`/gym/sessions/${id}`),
@@ -149,6 +149,7 @@ export const api = {
     request<{ id: string }>(`/gym/sessions/${sessionId}/sets/${setId}`, { method: 'PATCH', body: JSON.stringify(set) }),
   gymFinishSession: (id: string) =>
     request<{ id: string; finished_at: string }>(`/gym/sessions/${id}/finish`, { method: 'POST' }),
-  gymSuggestion: (exId: string) => request<GymSuggestion>(`/gym/exercises/${exId}/suggestion`),
+  gymSuggestion: (exId: string, phase?: GymPhase | null) =>
+    request<GymSuggestion>(`/gym/exercises/${exId}/suggestion${phase ? `?phase=${phase}` : ''}`),
   gymTrend: (exId: string) => request<GymTrend>(`/gym/exercises/${exId}/trend`),
 };
