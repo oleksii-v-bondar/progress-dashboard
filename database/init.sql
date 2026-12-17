@@ -103,3 +103,9 @@ CREATE TABLE IF NOT EXISTS gym_set_logs (
 
 CREATE INDEX IF NOT EXISTS idx_gym_set_logs_ex_time ON gym_set_logs(day_exercise_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_gym_sessions_day_time ON gym_sessions(plan_day_id, started_at);
+
+-- Gym periodization
+ALTER TABLE gym_plans ADD COLUMN IF NOT EXISTS periodized BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE gym_plans ADD COLUMN IF NOT EXISTS cycle_start DATE;
+ALTER TABLE gym_day_exercises ADD COLUMN IF NOT EXISTS fixed_reps BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE gym_sessions ADD COLUMN IF NOT EXISTS phase TEXT CHECK (phase IN ('easy', 'middle', 'hard'));

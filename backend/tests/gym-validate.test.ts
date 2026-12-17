@@ -89,3 +89,28 @@ describe('validateSetBody', () => {
       .toEqual(['extra_segments must be an array of { weight: number, reps: non-negative integer }']);
   });
 });
+
+describe('periodization fields', () => {
+  it('accepts fixed_reps as a boolean only', () => {
+    expect(validateExerciseFields({ fixed_reps: true }, true)).toEqual({ errors: [], fields: { fixed_reps: true } });
+    expect(validateExerciseFields({ fixed_reps: 'yes' }, true).errors).toEqual(['fixed_reps must be a boolean']);
+  });
+
+  it('imports periodized and fixed_reps, defaulting periodized to false', () => {
+    const r = validatePlanImport({ name: 'P', periodized: true, days: [{ name: 'A', exercises: [
+      { exercise_name: 'Bench', target_sets: 3, target_reps: 8, fixed_reps: true },
+      { exercise_name: 'Row', target_sets: 3, target_reps: 8 },
+    ] }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.plan.periodized).toBe(true);
+    expect(r.plan.days[0].exercises.map((e) => e.fixed_reps)).toEqual([true, undefined]);
+    const old = validatePlanImport({ name: 'Old', days: [] });
+    expect(old.ok && old.plan.periodized).toBe(false);
+  });
+
+  it('rejects a non-boolean periodized', () => {
+    expect(validatePlanImport({ name: 'P', periodized: 'yes', days: [] }))
+      .toEqual({ ok: false, details: ['periodized must be a boolean'] });
+  });
+});

@@ -11,9 +11,10 @@ export interface ExerciseImport {
   rest_seconds?: number | null;
   starting_weight?: number | null;
   extra_segments?: SegmentTarget[];
+  fixed_reps?: boolean;
 }
 export interface DayImport { name: string; is_superset?: boolean; exercises: ExerciseImport[]; }
-export interface PlanImport { name: string; days: DayImport[]; }
+export interface PlanImport { name: string; periodized?: boolean; days: DayImport[]; }
 export interface SetInput {
   day_exercise_id?: string;
   set_number?: number;
@@ -67,6 +68,7 @@ export function validateExerciseFields(body: unknown, partial: boolean, lenientW
     'must be an array of { reps: positive integer }',
     (v: Obj[]) => v.map((s) => ({ reps: s.reps })),
   );
+  check('fixed_reps', false, (v) => typeof v === 'boolean', 'must be a boolean');
   return { errors, fields };
 }
 
@@ -74,6 +76,7 @@ export function validatePlanImport(body: unknown): { ok: true; plan: PlanImport 
   if (!isObj(body)) return { ok: false, details: ['plan must be an object'] };
   const details: string[] = [];
   if (!isNonEmptyStr(body.name)) details.push('name must be a non-empty string');
+  if (body.periodized !== undefined && typeof body.periodized !== 'boolean') details.push('periodized must be a boolean');
   const days: DayImport[] = [];
   if (!Array.isArray(body.days)) {
     details.push('days must be an array');
@@ -98,7 +101,7 @@ export function validatePlanImport(body: unknown): { ok: true; plan: PlanImport 
     });
   }
   if (details.length) return { ok: false, details };
-  return { ok: true, plan: { name: (body.name as string).trim(), days } };
+  return { ok: true, plan: { name: (body.name as string).trim(), periodized: body.periodized === true, days } };
 }
 
 export function validateSetBody(body: unknown, isNew: boolean): { errors: string[]; set: SetInput } {
