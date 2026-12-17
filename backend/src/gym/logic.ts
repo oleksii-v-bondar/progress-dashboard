@@ -56,6 +56,44 @@ export function suggestNextWeight(input: SuggestInput): Suggestion {
   return { weight: lastWeight, reason: 'Hold — you hit your reps but it was tough' };
 }
 
+export interface PhaseSuggestInput {
+  phase: Phase;
+  samePhaseSets: PastSet[] | null;
+  latestSets: PastSet[] | null;
+  startingWeight: number | null;
+}
+
+const roundHalf = (x: number) => Math.round(x * 2) / 2;
+
+// Double progression inside the phase's rep range. Reaching failure is the goal in Middle and
+// Hard weeks, so only Easy weeks treat a hard/failed set as "too heavy".
+export function suggestPhaseWeight({ phase, samePhaseSets, latestSets, startingWeight }: PhaseSuggestInput): Suggestion {
+  const { label, min, max } = PHASES[phase];
+  if (samePhaseSets && samePhaseSets.length > 0) {
+    const weight = Math.max(...samePhaseSets.map((s) => s.weight_used));
+    const tooHeavy = samePhaseSets.some(
+      (s) => s.reps_done < min || (phase === 'easy' && (s.effort === 'hard' || s.effort === 'failed')),
+    );
+    if (tooHeavy) return { weight, reason: `Last ${label} week was too heavy for ${min}–${max} reps — consider decreasing the weight` };
+    const topped = samePhaseSets.every((s) => s.reps_done >= max && (phase !== 'easy' || s.effort === 'easy'));
+    if (topped) return { weight, reason: `Hit ${max} reps on every set last ${label} week — consider increasing the weight` };
+    return { weight, reason: `Hold — keep working toward ${max} reps` };
+  }
+  if (latestSets && latestSets.length > 0) {
+    if (Math.max(...latestSets.map((s) => s.weight_used)) <= 0) {
+      return { weight: null, reason: `First ${label} week — pick a weight you can do for ${min}–${max} reps` };
+    }
+    const best = latestSets.reduce((a, b) => (epley(b.weight_used, b.reps_done) > epley(a.weight_used, a.reps_done) ? b : a));
+    const estimate = roundHalf(epley(best.weight_used, best.reps_done) / (1 + max / 30));
+    const tail = phase === 'easy' ? '; stay well short of failure' : '';
+    return {
+      weight: null,
+      reason: `First ${label} week — about ${estimate} kg for ${max} reps (from ${best.weight_used} kg × ${best.reps_done})${tail}`,
+    };
+  }
+  return suggestNextWeight({ lastSets: null, targetReps: max, startingWeight });
+}
+
 export interface SessionPoint { date: string; topWeight: number; bestE1rm: number; }
 export type TrendLabel = 'progressing' | 'steady' | 'regressing' | 'insufficient';
 export interface TrendResult { series: SessionPoint[]; label: TrendLabel; slope: number; }

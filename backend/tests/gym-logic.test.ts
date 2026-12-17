@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { suggestNextWeight, computeTrend, epley, mondayOf, phaseOn, cycleStartFor, PHASE_ORDER } from '../src/gym/logic';
+import {
+  suggestNextWeight, suggestPhaseWeight, computeTrend, epley, mondayOf, phaseOn, cycleStartFor, PHASE_ORDER,
+  type Effort, type PastSet,
+} from '../src/gym/logic';
 
 describe('suggestNextWeight', () => {
   const base = { targetReps: 8, startingWeight: null as number | null };
@@ -107,5 +110,60 @@ describe('phase calendar', () => {
     for (const today of ['2026-12-14', '2026-12-17', '2026-12-20']) {
       for (const p of PHASE_ORDER) expect(phaseOn(cycleStartFor(p, today), today)).toBe(p);
     }
+  });
+});
+
+describe('suggestPhaseWeight', () => {
+  const set = (weight_used: number, reps_done: number, effort: Effort = 'ok'): PastSet => ({ weight_used, reps_done, effort });
+  const none = { samePhaseSets: null, latestSets: null, startingWeight: null };
+  const same = (phase: 'easy' | 'middle' | 'hard', sets: PastSet[]) => suggestPhaseWeight({ ...none, phase, samePhaseSets: sets });
+
+  it('keeps the heaviest same-phase weight and ignores other phases', () => {
+    const r = suggestPhaseWeight({ ...none, phase: 'easy', samePhaseSets: [set(40, 20, 'easy'), set(42.5, 19)], latestSets: [set(80, 8)] });
+    expect(r.weight).toBe(42.5);
+  });
+
+  it('easy: decreases below 18 reps or when a set felt hard, increases at 20 easy reps, else holds', () => {
+    expect(same('easy', [set(40, 20, 'easy'), set(40, 17, 'easy')]).reason).toMatch(/consider decreasing/);
+    expect(same('easy', [set(40, 20, 'hard')]).reason).toMatch(/consider decreasing/);
+    expect(same('easy', [set(40, 20, 'failed')]).reason).toMatch(/consider decreasing/);
+    expect(same('easy', [set(40, 20, 'easy'), set(40, 21, 'easy')]).reason).toMatch(/consider increasing/);
+    expect(same('easy', [set(40, 20, 'ok')]).reason).toBe('Hold — keep working toward 20 reps');
+  });
+
+  it('middle: failure inside the range is fine, below 10 decreases, 12 on every set increases', () => {
+    expect(same('middle', [set(60, 11, 'failed')]).reason).toBe('Hold — keep working toward 12 reps');
+    expect(same('middle', [set(60, 9, 'failed')]).reason)
+      .toBe('Last Middle week was too heavy for 10–12 reps — consider decreasing the weight');
+    expect(same('middle', [set(60, 12, 'hard'), set(60, 12, 'hard')]).reason)
+      .toBe('Hit 12 reps on every set last Middle week — consider increasing the weight');
+  });
+
+  it('hard: below 6 decreases, 8 on every set increases, else holds', () => {
+    expect(same('hard', [set(80, 5, 'hard')]).reason).toMatch(/consider decreasing/);
+    expect(same('hard', [set(80, 8, 'hard'), set(80, 8, 'failed')]).reason).toMatch(/consider increasing/);
+    expect(same('hard', [set(80, 7, 'hard')]).reason).toBe('Hold — keep working toward 8 reps');
+  });
+
+  it('first time in a phase: empty weight with an Epley estimate from the latest session', () => {
+    expect(suggestPhaseWeight({ ...none, phase: 'easy', latestSets: [set(80, 8, 'hard'), set(75, 8)] })).toEqual({
+      weight: null,
+      reason: 'First Easy week — about 61 kg for 20 reps (from 80 kg × 8); stay well short of failure',
+    });
+    expect(suggestPhaseWeight({ ...none, phase: 'middle', latestSets: [set(80, 8)] }).reason)
+      .toBe('First Middle week — about 72.5 kg for 12 reps (from 80 kg × 8)');
+  });
+
+  it('first time in a phase with bodyweight or assisted sets: no estimate', () => {
+    expect(suggestPhaseWeight({ ...none, phase: 'hard', latestSets: [set(-20, 8)] }))
+      .toEqual({ weight: null, reason: 'First Hard week — pick a weight you can do for 6–8 reps' });
+    expect(suggestPhaseWeight({ ...none, phase: 'hard', latestSets: [set(0, 12)] }).weight).toBeNull();
+  });
+
+  it('no history at all: falls back to the starting weight', () => {
+    expect(suggestPhaseWeight({ ...none, phase: 'easy', startingWeight: 40 }))
+      .toEqual({ weight: 40, reason: 'Starting weight 40 kg' });
+    expect(suggestPhaseWeight({ ...none, phase: 'easy', samePhaseSets: [], latestSets: [] }))
+      .toEqual({ weight: null, reason: 'Enter a starting weight for this exercise' });
   });
 });
