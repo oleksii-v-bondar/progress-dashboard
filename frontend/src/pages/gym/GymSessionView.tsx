@@ -93,6 +93,14 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
     if (confirm('End this workout now? Logged sets are kept.')) finish();
   };
 
+  const skipExercise = () => {
+    if (!current) return;
+    const exId = current.exercise.id;
+    let next = step + 1;
+    while (next < schedule.length && schedule[next].exercise.id === exId) next++;
+    setStep(next);
+  };
+
   const sug = suggestion.data && suggestion.data.exId === exId ? suggestion.data : null;
 
   return (
@@ -134,7 +142,10 @@ export function GymSessionView({ dayId, onNavigate }: { dayId: string; onNavigat
         </div>
       )}
       {current && (
-        <button className="gym-btn gym-btn--secondary" disabled={busy} onClick={endEarly}>End session early</button>
+        <div className="gym-row">
+          <button className="gym-btn gym-btn--secondary" disabled={busy} onClick={skipExercise}>Skip exercise</button>
+          <button className="gym-btn gym-btn--secondary" disabled={busy} onClick={endEarly}>End session early</button>
+        </div>
       )}
       {flashOn && <div className="flash-pill">✓ Set logged</div>}
     </div>
