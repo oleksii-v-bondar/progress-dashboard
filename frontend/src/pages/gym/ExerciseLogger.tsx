@@ -64,7 +64,12 @@ export function ExerciseLogger({ exercise, setNumber, phase, initialWeight, reas
           <span key={i} className={i < done ? 'dot done' : i === setNumber - 1 ? 'dot current' : 'dot'} />
         ))}
       </div>
-      {range && <div className="gym-muted">{range.goal}</div>}
+      {range && phase && (
+        <div className={`gym-phase-banner gym-phase-banner--${phase}`}>
+          <span className="gym-phase-banner__label">{range.label} week</span>
+          <span>{range.goal}</span>
+        </div>
+      )}
       <div>💡 {reason}</div>
 
       <div className="gym-grid-2">

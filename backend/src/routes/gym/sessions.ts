@@ -35,9 +35,30 @@ router.get('/sessions', ah(async (_req, res) => {
   res.json(await sessionRows().whereNotNull('s.finished_at').orderBy('s.finished_at', 'desc'));
 }));
 
-// IMPORTANT: /sessions/active must be registered before /sessions/:id.
+// IMPORTANT: /sessions/active and /sessions/export must be registered before /sessions/:id.
 router.get('/sessions/active', ah(async (_req, res) => {
   res.json(await sessionRows().whereNull('s.finished_at').orderBy('s.started_at', 'desc'));
+}));
+
+router.get('/sessions/export', ah(async (_req, res) => {
+  const sessions = await sessionRows().whereNotNull('s.finished_at').orderBy('s.finished_at', 'asc');
+  if (!sessions.length) return res.json([]);
+  const sessionIds = sessions.map((s: any) => s.id);
+  const sets = await db('gym_set_logs as l')
+    .join('gym_day_exercises as e', 'e.id', 'l.day_exercise_id')
+    .whereIn('l.session_id', sessionIds)
+    .orderBy(['l.session_id', 'e.order_index', 'l.set_number', 'l.created_at'])
+    .select('l.session_id', 'e.exercise_name', 'l.set_number', 'l.weight_used', 'l.reps_done', 'l.effort', 'l.extra_segments');
+  const setsBySession = new Map<string, any[]>();
+  for (const set of sets as any[]) {
+    const { session_id, ...rest } = set;
+    if (!setsBySession.has(session_id)) setsBySession.set(session_id, []);
+    setsBySession.get(session_id)!.push({ ...rest, weight_used: Number(rest.weight_used) });
+  }
+  res.json(sessions.map((s: any) => {
+    const { set_count, ...rest } = s;
+    return { ...rest, sets: setsBySession.get(s.id) ?? [] };
+  }));
 }));
 
 router.get('/sessions/:id', ah(async (req, res) => {

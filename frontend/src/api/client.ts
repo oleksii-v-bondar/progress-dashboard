@@ -141,6 +141,7 @@ export const api = {
     request<{ id: string; started_at: string; phase: GymPhase | null }>('/gym/sessions', { method: 'POST', body: JSON.stringify({ plan_day_id: dayId }) }),
   gymSessions: () => request<GymSessionRow[]>('/gym/sessions'),
   gymActiveSessions: () => request<GymSessionRow[]>('/gym/sessions/active'),
+  gymExportProgress: () => request<unknown[]>('/gym/sessions/export'),
   gymSession: (id: string) => request<GymSessionDetail>(`/gym/sessions/${id}`),
   gymDeleteSession: (id: string) => request<void>(`/gym/sessions/${id}`, { method: 'DELETE' }),
   gymLogSet: (sessionId: string, set: GymNewSet) =>

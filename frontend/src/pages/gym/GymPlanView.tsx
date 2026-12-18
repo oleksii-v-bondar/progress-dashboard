@@ -126,7 +126,10 @@ export function GymPlanView({ planId, onNavigate }: { planId: string; onNavigate
           {day.exercises.map((ex) => (
             <div key={ex.id} className="gym-row gym-row--between">
               <div>
-                <div>{ex.exercise_name}</div>
+                <div className="gym-row" style={{ gap: 6 }}>
+                  <span>{ex.exercise_name}</span>
+                  {plan.periodized && ex.fixed_reps && <span className="gym-badge">Fixed</span>}
+                </div>
                 <div className="gym-muted">{describeExercise(ex, plan.current_phase)}</div>
               </div>
               <button className="gym-icon-btn" title="Progress" onClick={() => onNavigate(gymViews.progress(ex.id))}>📈</button>

@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { ProgressOverview } from './ProgressOverview';
 
@@ -17,6 +17,8 @@ interface LayoutProps {
 
 export function Layout({ children, areas, currentView, onViewChange, onAreaSelect, onCreateArea, progress }: LayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
 
   const handleNav = (view: string) => {
     onViewChange(view);
@@ -28,8 +30,26 @@ export function Layout({ children, areas, currentView, onViewChange, onAreaSelec
     setMenuOpen(false);
   };
 
+  const onTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const startX = touchStartX.current;
+    const startY = touchStartY.current;
+    touchStartX.current = null;
+    touchStartY.current = null;
+    if (startX === null || startY === null) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dy) > Math.abs(dx)) return; // more vertical than horizontal — ignore
+    if (dx > 60 && startX < 40 && !menuOpen) setMenuOpen(true);   // swipe right from edge
+    else if (dx < -60 && menuOpen) setMenuOpen(false);             // swipe left to close
+  };
+
   return (
-    <div className="layout">
+    <div className="layout" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {/* Mobile header */}
       <header className="mobile-header">
         <button className="menu-toggle" onClick={() => setMenuOpen(true)}>
